@@ -1,67 +1,29 @@
-# API reference (baseline v0.1.0)
+# API reference
 
-This documents **observed intent**, not a tested compatibility guarantee.
+Import the default `PdfText` singleton from `dist/pdf-text.mjs`, or use the named `createPdfText()` factory for isolated instances. The optional factory argument is a PDF.js-compatible loader, useful for tests. The build deploys a matching PDF.js worker alongside the module. Do not run simultaneous operations on the same instance.
 
 ## Loading and extraction
 
-`window.PdfText.Init(url)` is asynchronous. It clears previous output, stores the URL and calls PDF.js `getDocument`, retaining the PDF document.
+- `Init(url)` clears prior results and loads a URL using PDF.js. It rejects on load errors and leaves no loaded document after failure.
+- `ExtractText()` requires a loaded document, clears previous output, extracts pages, invokes the optional assignment callback and builds nested pages. It rejects on page, text, option, date-parser and callback errors; extraction failures clear partial results. A repeated call replaces prior results.
+- `getPageText(pageNum)` appends a single page's flat items to `_ALL_TEXT` and resolves `true`; `pageNum` is 1-based. This low-level method does not build document views.
 
-`window.PdfText.ExtractText()` launches per-page text extraction, sorts the resulting flat items, invokes `Document.AssignPersonalStatement()` and constructs nested pages. It returns a Promise; baseline error paths can leave that promise pending.
+## Accessors
 
-`window.PdfText.getPageText(pageNum)` extracts item strings and coordinates from a 1-based page number.
+`Document.GetDocumentText`, `GetPageText`, `GetLineText` and `GetColumnText` return formatted text. The corresponding `GetDocumentJSON`, `GetPageJSON`, `GetLineJSON` and `GetColumnJSON` return JavaScript objects, not JSON strings. Nested page, row and column arguments are 0-based. All PDF pages, including blanks, have a nested page entry.
 
-## Document accessors
+`GetDocumentFlat`, `GetPageFlat`, `GetLineFlat` and `GetColumnFlat` return arrays of flat items. Their page argument is the 1-based PDF page number; row and column arguments are 0-based. Missing flat matches return empty arrays. Flat items include `PAGE_NO`, `X_POS`, `X_POS_END`, `Y_POS`, `PAGE_HEIGHT`, `FONT_SIZE`, `WIDTH`, `TEXT`, `ROW_INDEX` and `COL_INDEX`. Nested pages have `index`, `row` and, for pages with text items, `height`; rows have `user`, `ypos`, `Key`, `column`; columns have `text`, `xpos`, `ypos`, `width`, `fontsize`. Empty text items remain in both representations so indices agree.
 
-| Method | Intended return |
-| --- | --- |
-| `GetDocumentText()` | Concatenated page text, prefixed with `__PAGE_n` |
-| `GetPageText(pageNo)` | Text of one page (0-based index) |
-| `GetLineText(pageNo, lineNo)` | Text of one row |
-| `GetColumnText(pageNo, lineNo, colNo)` | Text of one item plus space |
-| `GetDocumentJSON()` | Nested `PagesText` array (not a JSON string) |
-| `GetPageJSON(pageNo)` | Nested page object |
-| `GetLineJSON(pageNo, lineNo)` | Nested row object |
-| `GetColumnJSON(pageNo, lineNo, colNo)` | Nested column object |
-| `GetDocumentFlat()` | Flat `FlatPagesText` array |
-| `GetPageFlat(pageNo)` | Flat items whose `PAGE_NO` equals `pageNo` (1-based) |
-| `GetLineFlat(pageNo, lineNo)` | Intended flat row items; currently broken |
-| `GetColumnFlat(pageNo, lineNo, colNo)` | Intended flat column item; currently broken |
-| `GetUsers()` | Distinct `USER` values from flat items |
-| `GetPersonalStatementJSON(user)` | Nested pages containing any items tagged with user |
-| `GetPersonalStatementFlat(user)` | Array of per-page flat-item arrays for tagged user |
-| `GetGenericCSV(user)` | Array of field/value objects derived from configured x-coordinate ranges |
-
-Some methods rely on undeclared global `that` and may fail or use unintended state.
-
-## Shapes
-
-Flat items have `PAGE_NO`, `X_POS`, `X_POS_END`, `Y_POS`, `TEXT`, `PAGE_HEIGHT`, `FONT_SIZE`, `WIDTH` and later `ROW_INDEX`, `COL_INDEX`. Optional callback-supplied values include `USER` and `KEY`.
-
-Nested pages have `index`, `row` and sometimes `height`; rows have `user`, `ypos`, `Key` and `column`; columns have `text`, `xpos`, `ypos`, `width`, `fontsize`.
+`GetUsers()` returns distinct `USER` values, including undefined if present. `GetPersonalStatementJSON(user)` and `GetPersonalStatementFlat(user)` return copies of whole pages containing a matching user, not user-filtered content. The latter returns an array of per-page arrays. Treat both as sensitive on mixed-user pages.
 
 ## Configuration
 
-`Document.options` defaults:
+Set properties on `Document.options` before extraction:
 
-- `defaultTextFormatter(currentValue, text)`: joins with a space and trims.
-- `csvOptions.PK`: defaults to the empty string, so configure a key field.
-- `csvOptions.validRow(c1, c2)`: defaults to `c1 != c2`.
+- `rowTolerance`: finite nonnegative PDF coordinate units, default `0`. Items are sorted by page and Y; a row includes items at most this distance from its first Y, inclusive. Rows never cross pages. Columns within a row are ordered by X.
+- `statementDate`: optional `[xMin, xMax, parser]`; matching X bounds are inclusive. The parser receives `(item, text)` and its return is parsed by bundled Moment.js. The first valid date becomes `StatementDate` in `YYYY-MM-DD` format.
+- `assignPersonalStatement`: optional function, called with `this` bound to `Document` after flat extraction. It may annotate items with `USER` and `KEY`; a returned promise is awaited.
 
-Other **required application-provided** settings used by the baseline:
+`GetGenericCSV(user)` requires `CSVColumns` (nonempty array of line templates whose fields map to `[xMin, xMax, optionalFormatter]`), `csvOptions.PK` (a field in the first template), `csvOptions.validRow`, finite increasing `tableRowStart`/`tableRowEnd`, and a valid `tableRowStartRegex` source string. X ranges are lower-inclusive and upper-exclusive; Y bounds are exclusive. The default `validRow(c1, c2)` returns `c1 != c2`. A custom formatter is called with `this` bound to `Document` and arguments `(row, text, accumulatedRow, fieldName)` and must return a string. The default formatter joins text with spaces. This API returns an array of objects and retains legacy record-boundary behavior; inspect results for your layout.
 
-- `statementDate = [xMin, xMax, parser(item, text)]`, where the parser returns something accepted by Moment.js.
-- `assignPersonalStatement`: callback called with `this` bound to `Document`; expected to annotate `FlatPagesText` with user information.
-- `CSVColumns`: array of line templates; each property maps to `[xMin, xMax, optionalFormatter]`.
-- `tableRowStart` and `tableRowEnd`: y-coordinate bounds.
-- `tableRowStartRegex`: regex source used to recognize the start of a new record.
-
-`CSVColumns` formatters are called as `formatter(row, text, accumulatedRow, fieldName)` with `this` bound to `Document`. They must return a string, because the baseline calls `.trim()` on the result.
-
-## Coordinate/index conventions
-
-- PDF page numbers in flat output start at **1**.
-- Most nested accessors take **0-based** page indices.
-- X/Y positions are derived from the PDF text transforms, with Y inverted relative to page height.
-- Rows are grouped by **exact floating-point Y equality**, so even small variations can split visually aligned text.
-
-See [known issues](KNOWN-ISSUES.md).
+See [known issues](KNOWN-ISSUES.md) for extraction limitations.

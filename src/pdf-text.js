@@ -1,370 +1,195 @@
-(function () {	
-		var pdfText = {	
-			Document: {
-				options: {
-					defaultTextFormatter: function (currentValue, t) {
-						return (currentValue + " " + t).trim();
-					},
-					csvOptions: { 
-						"PK": "",
-						"validRow": function (c1, c2) {
-							return (c1 != c2);
-						}
-					},
-				}, 
-				StatementDate: null,
-				url: "",
-				pdfDocument: null,
-				GetDocumentText: function () {
-					var text = "";
-					that = this;
-					that.PagesText.forEach((page, index) => {
-						text += that.GetPageText(index);
-					});
-					return text;
-				},
-				GetPageText: function (pageNo) {
-					var text = "__PAGE_" + (pageNo + 1) + "\n";
-					that = this;
-					that.PagesText[pageNo].row.forEach((row, index) => {
-						text += that.GetLineText(pageNo, index);
-					});
-					return text;
-				},
-				GetLineText: function (pageNo, lineNo) {
-					var text = "";
-					that = this;
-					that.PagesText[pageNo].row[lineNo].column.forEach((col, index) => {
-						text += that.GetColumnText(pageNo, lineNo, index);
-					});
-					return text + "\n";
-				},
-				GetColumnText: function (pageNo, lineNo, colNo) {
-					var text = "";
-					that = this;
-					text += that.PagesText[pageNo].row[lineNo].column[colNo].text;
-					return text + " ";
-				},
-				GetDocumentJSON: function () {
-					var text = "";
-					that = this;
-					return that.PagesText;
-				},
-				GetPageJSON: function (pageNo) {
-					var text = "__PAGE_" + (pageNo + 1) + "\n";
-					that = this;
-					return that.PagesText[pageNo];
-				},
-				GetLineJSON: function (pageNo, lineNo) {
-					var text = "";
-					that = this;
-					return that.PagesText[pageNo].row[lineNo];
-				},
-				GetColumnJSON: function (pageNo, lineNo, colNo) {
-					var text = "";
-					that = this;
-					return that.PagesText[pageNo].row[lineNo].column[colNo];
-				},		
-				GetDocumentFlat: function () {
-					that = this;
-					return that.FlatPagesText;
-				},
-				GetPageFlat: function (pageNo) {
-					that = this;
-					return that.FlatPagesText.filter(p => p.PAGE_NO == pageNo);
-				},
-				GetLineFlat: function (pageNo, lineNo) {
-					that = this;
-					var page = GetPageFlat();
-					return page?page.filter(l => l.ROW_INDEX == lineNo):page;
-				},
-				GetColumnFlat: function (pageNo, lineNo, colNo) {
-					that = this;
-					var line = GetLineFlat();
-					return line?line.filter(c => c.COL_INDEX == colNo):line;
-				},
-				
-				AssignPersonalStatement: function () {
-					that = this;
-					if (typeof that.options.assignPersonalStatement === 'function') {
-						const fn = that.options.assignPersonalStatement.bind(that);
-						fn();
-						
-					};
-				},
-				
-				GetPersonalStatementJSON: function (user) {
-					var userStatementText = []; 
-					userStatementText =that.FlatPagesText.filter(t => t.USER && t.USER.indexOf(user) > -1);
-					var distinctPages = [];
-					if (userStatementText && userStatementText.length > 0) {
-						distinctPages = [...new Set(userStatementText.map(t => t.PAGE_NO))];
-					}
-					var pdfPages = [];
-					distinctPages.forEach(p => {
-						pdfPages.push(JSON.parse(JSON.stringify(that.GetPageJSON(p-1))));
-					});
-					
-					return pdfPages;
-				},
-				
-				GetPersonalStatementFlat: function (user) {
-					var userStatementText = []; 
-					userStatementText =that.FlatPagesText.filter(t => t.USER && t.USER.indexOf(user) > -1);
-					var distinctPages = [];
-					if (userStatementText && userStatementText.length > 0) {
-						distinctPages = [...new Set(userStatementText.map(t => t.PAGE_NO))];
-					}
-					var pdfPages = [];
-					distinctPages.forEach(p => {
-						pdfPages.push(JSON.parse(JSON.stringify(that.GetPageFlat(p))));
-					});
-					
-					return pdfPages;
-				},
-								
-				GetGenericCSV: function (user) {
-					var csvTemplate = that.options.CSVColumns;
-					var CSV = [];
-					if (!user) {
-						return CSV;
-					}
-					
-					var validRow = that.options.csvOptions.validRow;					
-					
-					that = this;
-                    
-					class CSVRowObj {
-						constructor() {
-							for (const property in csvTemplate[0]) {
-								this[property] = "";
-							}
-						}
-					}
-					
-					var personalDoc = that.GetPersonalStatementJSON(user);
-					
-					var personalDocRows = [];
-					personalDoc.forEach(p => {
-						p.row.forEach(r => {
-							if (r.ypos > that.options.tableRowStart &&
-								r.ypos < that.options.tableRowEnd &&
-								r.user.trim() == user.trim()) {
-									personalDocRows.push(r); 
-							}
-						});
-					});					
-					
-					var CSVRow = new CSVRowObj();
-					var csvTemplateLineIndex = 0;
-					var regex = new RegExp(that.options.tableRowStartRegex);
-					
-					personalDocRows.forEach((r, rIndex) => {
-						
-						if (regex.test(r.column[0].text)) {
+import * as pdfjsLib from 'pdfjs-dist';
+import moment from 'moment';
 
-							if (CSVRow[that.options.csvOptions.PK]??"" != "") {
-								CSV.push(CSVRow);
-							}
-							
-							CSVRow = new CSVRowObj();
-							csvTemplateLineIndex = 0;
-						}
-						
-						r.column.forEach(c => {									
-							if (c.text.trim() != "") {
-								for (const property in csvTemplate[csvTemplateLineIndex]) {
-									if (csvTemplate[csvTemplateLineIndex][property] &&
-										c.xpos >= csvTemplate[csvTemplateLineIndex][property][0] &&
-										c.xpos < csvTemplate[csvTemplateLineIndex][property][1]) {
-											if (csvTemplate[csvTemplateLineIndex][property][2] &&
-												typeof csvTemplate[csvTemplateLineIndex][property][2] == "function") {
-												var fn = csvTemplate[csvTemplateLineIndex][property][2].bind(that);										
-												CSVRow[property] = (fn(r ,c.text, CSVRow, property)).trim();
-											}
-											else {
-												var fn = that.options.defaultTextFormatter.bind(that); 
-												CSVRow[property] = (fn(CSVRow[property],c.text.trim()));
-											}
-									}
-								};
-							}
-						});	
+// The build copies this worker next to the bundled module.
+pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('./pdf.worker.min.mjs', import.meta.url).href;
 
-						csvTemplateLineIndex++;
-						
-					});
-					
-					if (validRow(CSVRow[that.options.csvOptions.PK].trim()??"", user.trim()) && user != "") {
-						CSV.push(CSVRow);
-					}
-					
-					return CSV;
-				},
+function validateExtractionOptions(options) {
+  if (!Number.isFinite(options.rowTolerance) || options.rowTolerance < 0) {
+    throw new TypeError('rowTolerance must be a finite nonnegative number');
+  }
+  if (options.assignPersonalStatement != null && typeof options.assignPersonalStatement !== 'function') {
+    throw new TypeError('assignPersonalStatement must be a function');
+  }
+  if (options.statementDate != null) {
+    const date = options.statementDate;
+    if (!Array.isArray(date) || !Number.isFinite(date[0]) || !Number.isFinite(date[1]) || date[0] > date[1] || typeof date[2] !== 'function') {
+      throw new TypeError('statementDate must be [xMin, xMax, parser]');
+    }
+  }
+}
 
-				GetUsers: function () {
-					var that = this;
-					var distinctUsers = [];
-					if (that.FlatPagesText && that.FlatPagesText.length > 0) {
-						distinctUsers = [...new Set(that.FlatPagesText.map(t => t.USER))];
-					}
-					return distinctUsers;
-				},
-				
-				PagesText: [],
-				FlatPagesText: []
-			},
-			
-            _ALL_TEXT: [],
-			
-			Init: async function (url) {
-				var that = this;
-				that._ALL_TEXT = [];
-				that.Document.url = url;
-				that.Document.PagesText = [];
-				that.Document.FlatPagesText = [];
-				that.Document.StatementDate = null;
-				that.Document.pdfDocument = await pdfjsLib.getDocument(url,{fontExtraProperties: true}).promise;
-			},
-			
-			ExtractText: function () {
-				var that = this;
-				return new Promise(function (resolve,reject) {
-					var pagesPromises = [];
-					
-					// Add each page text to the _ALL_TEXT array  
-					for (var i = 0; i < that.Document.pdfDocument.numPages; i++) {
-						(function (pageNumber) {
-							pagesPromises.push(that.getPageText(pageNumber));
-						})(i + 1);
-					}
-					// and await the promises
-					Promise.all(pagesPromises).then(function (pagesText) {
-						
-						that._ALL_TEXT.sort((a, b) => a.PAGE_NO - b.PAGE_NO || 
-												 a.Y_POS - b.Y_POS || 
-												 a.X_POS - b.X_POS);
-						that.Document.FlatPagesText = that._ALL_TEXT;
-						that.Document.AssignPersonalStatement();
-						
-						var statement = {};
-						var document = {};
-						var pages = [];
-						var currentPage = 1;
-						var currentRow = 0;
-						var currentRowIndex = 0;
-						var currentColIndex = 0;
-						var page = {index: 1, row: []};
-						var row = {column: []};
-						
-						// GB
-						var statementDate;
-						//that._ALL_TEXT.forEach(t => {
-						that.Document.FlatPagesText.forEach(t => {
-							if (!that.Document.StatementDate &&
-								t.X_POS >= that.Document.options.statementDate[0] &&
-								t.X_POS <= that.Document.options.statementDate[1]) {
-								statementDate = moment(that.Document.options.statementDate[2](t,t.TEXT)) 
-								// found the statement date?
-								that.Document.StatementDate = statementDate.isValid()?statementDate.format("YYYY-MM-DD"):null;
-							}
-							if (t.Y_POS != currentRow) {
+function validateCSVOptions(options) {
+  const templates = options.CSVColumns;
+  if (!Array.isArray(templates) || templates.length === 0 || templates.some(t => !t || typeof t !== 'object' || Array.isArray(t))) {
+    throw new TypeError('CSVColumns must be a nonempty array of line templates');
+  }
+  if (!options.csvOptions || typeof options.csvOptions.PK !== 'string' || !options.csvOptions.PK || !(options.csvOptions.PK in templates[0]) || typeof options.csvOptions.validRow !== 'function') {
+    throw new TypeError('csvOptions requires a PK field in the first template and a validRow function');
+  }
+  if (typeof options.defaultTextFormatter !== 'function') throw new TypeError('defaultTextFormatter must be a function');
+  if (!Number.isFinite(options.tableRowStart) || !Number.isFinite(options.tableRowEnd) || options.tableRowStart >= options.tableRowEnd) {
+    throw new TypeError('tableRowStart and tableRowEnd must be increasing finite numbers');
+  }
+  if (typeof options.tableRowStartRegex !== 'string') throw new TypeError('tableRowStartRegex must be a regex source string');
+  try { new RegExp(options.tableRowStartRegex); } catch { throw new TypeError('tableRowStartRegex must be a valid regex source'); }
+  for (const template of templates) {
+    for (const range of Object.values(template)) {
+      if (!Array.isArray(range) || !Number.isFinite(range[0]) || !Number.isFinite(range[1]) || range[0] >= range[1] || (range[2] != null && typeof range[2] !== 'function')) {
+        throw new TypeError('CSV column ranges must be [xMin, xMax, optionalFormatter]');
+      }
+    }
+  }
+}
 
-								if (currentRow != 0) {
-									page.row.push(row);
-									//currentRow = t.Y_POS;
-									row = {column: []};
-									row.user = t.USER;
-									row.ypos = t.Y_POS;
-									// GB - keyProps object
-									row.Key = t.KEY;
+function createDocument() {
+  return {
+    options: {
+      rowTolerance: 0,
+      defaultTextFormatter(currentValue, text) { return (currentValue + ' ' + text).trim(); },
+      csvOptions: { PK: '', validRow(c1, c2) { return c1 != c2; } }
+    },
+    StatementDate: null, url: '', pdfDocument: null, PagesText: [], FlatPagesText: [],
+    GetDocumentText() { return this.PagesText.map((_, i) => this.GetPageText(i)).join(''); },
+    GetPageText(pageNo) { return '__PAGE_' + (pageNo + 1) + '\n' + this.PagesText[pageNo].row.map((_, i) => this.GetLineText(pageNo, i)).join(''); },
+    GetLineText(pageNo, lineNo) { return this.PagesText[pageNo].row[lineNo].column.map((_, i) => this.GetColumnText(pageNo, lineNo, i)).join('') + '\n'; },
+    GetColumnText(pageNo, lineNo, colNo) { return this.PagesText[pageNo].row[lineNo].column[colNo].text + ' '; },
+    GetDocumentJSON() { return this.PagesText; },
+    GetPageJSON(pageNo) { return this.PagesText[pageNo]; },
+    GetLineJSON(pageNo, lineNo) { return this.PagesText[pageNo].row[lineNo]; },
+    GetColumnJSON(pageNo, lineNo, colNo) { return this.PagesText[pageNo].row[lineNo].column[colNo]; },
+    GetDocumentFlat() { return this.FlatPagesText; },
+    GetPageFlat(pageNo) { return this.FlatPagesText.filter(p => p.PAGE_NO == pageNo); },
+    GetLineFlat(pageNo, lineNo) { return this.GetPageFlat(pageNo).filter(p => p.ROW_INDEX == lineNo); },
+    GetColumnFlat(pageNo, lineNo, colNo) { return this.GetLineFlat(pageNo, lineNo).filter(p => p.COL_INDEX == colNo); },
+    AssignPersonalStatement() { return this.options.assignPersonalStatement?.call(this); },
+    GetUsers() { return [...new Set(this.FlatPagesText.map(t => t.USER))]; },
+    GetPersonalStatementJSON(user) {
+      const pages = [...new Set(this.FlatPagesText.filter(t => t.USER && t.USER.indexOf(user) > -1).map(t => t.PAGE_NO))];
+      return pages.map(p => JSON.parse(JSON.stringify(this.GetPageJSON(p - 1))));
+    },
+    GetPersonalStatementFlat(user) {
+      const pages = [...new Set(this.FlatPagesText.filter(t => t.USER && t.USER.indexOf(user) > -1).map(t => t.PAGE_NO))];
+      return pages.map(p => JSON.parse(JSON.stringify(this.GetPageFlat(p))));
+    },
+    GetGenericCSV(user) {
+      if (!user) return [];
+      if (typeof user !== 'string') throw new TypeError('user must be a string');
+      validateCSVOptions(this.options);
+      const options = this.options;
+      const templates = options.CSVColumns;
+      const makeRow = () => Object.fromEntries(Object.keys(templates[0]).map(key => [key, '']));
+      const rows = this.GetPersonalStatementJSON(user).flatMap(p => p.row).filter(r => r.ypos > options.tableRowStart && r.ypos < options.tableRowEnd && typeof r.user === 'string' && r.user.trim() === user.trim());
+      const regex = new RegExp(options.tableRowStartRegex);
+      const result = [];
+      let record = makeRow();
+      let line = 0;
+      for (const row of rows) {
+        if (row.column.length && regex.test(row.column[0].text)) {
+          if ((record[options.csvOptions.PK] ?? '') !== '') result.push(record);
+          record = makeRow();
+          line = 0;
+        }
+        for (const column of row.column) {
+          if (!column.text.trim()) continue;
+          for (const [field, range] of Object.entries(templates[line] || {})) {
+            if (column.xpos >= range[0] && column.xpos < range[1]) {
+              const value = range[2] ? range[2].call(this, row, column.text, record, field) : options.defaultTextFormatter.call(this, record[field] ?? '', column.text.trim());
+              if (typeof value !== 'string') throw new TypeError('CSV formatter must return a string');
+              record[field] = range[2] ? value.trim() : value;
+            }
+          }
+        }
+        line++;
+      }
+      if (options.csvOptions.validRow((record[options.csvOptions.PK] ?? '').trim(), user.trim()) && user !== '') result.push(record);
+      return result;
+    }
+  };
+}
 
-									currentRowIndex++;
-									currentColIndex = 0;
-								}
-								else {
-									row.user = t.USER;
-									row.ypos = t.Y_POS;
-									// GB
-									row.Key = t.KEY;
-								}
-							}
-							
-							if (t.PAGE_NO != currentPage) {
-								pages.push(page);
-								currentPage = t.PAGE_NO;
-								//currentRow = 0;
-								page = {};
-								page.index = t.PAGE_NO;
-								page.height = t.PAGE_HEIGHT;
-								page.row = [];
-								currentRowIndex = 0;
-							}
+// The factory permits isolated documents and injection of a PDF.js-compatible loader.
+export function createPdfText(loader = pdfjsLib) {
+  return {
+    Document: createDocument(),
+    _ALL_TEXT: [],
+    async Init(url) {
+      const doc = this.Document;
+      this._ALL_TEXT = [];
+      doc.url = url;
+      doc.PagesText = [];
+      doc.FlatPagesText = [];
+      doc.StatementDate = null;
+      doc.pdfDocument = null;
+      doc.pdfDocument = await loader.getDocument({ url, fontExtraProperties: true }).promise;
+    },
+    async getPageText(pageNum) {
+      if (!this.Document.pdfDocument) throw new Error('Call Init before extracting text');
+      const page = await this.Document.pdfDocument.getPage(pageNum);
+      const content = await page.getTextContent();
+      const height = page.getViewport({ scale: 1 }).height;
+      const items = content.items.filter(item => typeof item.str === 'string').map(item => ({
+        PAGE_NO: pageNum, X_POS: item.transform[4], X_POS_END: item.transform[4] + item.width,
+        TEXT: item.str, Y_POS: height - item.transform[5], PAGE_HEIGHT: height,
+        FONT_SIZE: item.transform[0], WIDTH: item.width
+      }));
+      this._ALL_TEXT.push(...items);
+      return true;
+    },
+    async ExtractText() {
+      const doc = this.Document;
+      if (!doc.pdfDocument) throw new Error('Call Init before extracting text');
+      validateExtractionOptions(doc.options);
+      this._ALL_TEXT = [];
+      doc.FlatPagesText = [];
+      doc.PagesText = [];
+      doc.StatementDate = null;
+      try {
+        // Process sequentially so a failed extraction cannot leave late page writes behind.
+        for (let p = 1; p <= doc.pdfDocument.numPages; p++) await this.getPageText(p);
+        this._ALL_TEXT.sort((a, b) => a.PAGE_NO - b.PAGE_NO || a.Y_POS - b.Y_POS || a.X_POS - b.X_POS);
+        doc.FlatPagesText = this._ALL_TEXT;
+        await doc.AssignPersonalStatement();
+        const pages = Array.from({ length: doc.pdfDocument.numPages }, (_, i) => ({ index: i + 1, row: [] }));
+        let currentPage = 0;
+        let row = null;
+        let rowAnchor = 0;
+        for (const item of doc.FlatPagesText) {
+          if (!doc.StatementDate && doc.options.statementDate && item.X_POS >= doc.options.statementDate[0] && item.X_POS <= doc.options.statementDate[1]) {
+            const date = moment(doc.options.statementDate[2](item, item.TEXT));
+            doc.StatementDate = date.isValid() ? date.format('YYYY-MM-DD') : null;
+          }
+          const page = pages[item.PAGE_NO - 1];
+          if (item.PAGE_NO !== currentPage) { currentPage = item.PAGE_NO; row = null; page.height = item.PAGE_HEIGHT; }
+          if (!row || item.Y_POS - rowAnchor > doc.options.rowTolerance) {
+            rowAnchor = item.Y_POS;
+            row = { user: item.USER, ypos: item.Y_POS, Key: item.KEY, column: [] };
+            page.row.push(row);
+          }
+          item.ROW_INDEX = page.row.length - 1;
+          item.COL_INDEX = row.column.length;
+          // Keep empty PDF text items as columns so flat and nested indices agree.
+          row.column.push({ text: item.TEXT, xpos: item.X_POS, ypos: item.Y_POS, width: item.WIDTH, fontsize: item.FONT_SIZE });
+        }
+        // Within a tolerance cluster, reading order is left-to-right rather than by Y.
+        for (const page of pages) {
+          for (const row of page.row) {
+            row.column.sort((a, b) => a.xpos - b.xpos);
+            const items = doc.FlatPagesText.filter(t => t.PAGE_NO === page.index && t.ROW_INDEX === page.row.indexOf(row));
+            items.sort((a, b) => a.X_POS - b.X_POS).forEach((item, i) => { item.COL_INDEX = i; });
+          }
+        }
+        doc.PagesText = pages;
+      } catch (error) {
+        this._ALL_TEXT = [];
+        doc.FlatPagesText = [];
+        doc.PagesText = [];
+        doc.StatementDate = null;
+        throw error;
+      }
+    }
+  };
+}
 
-							if (t.TEXT != "") {
-								row.column.push({
-									"text": t.TEXT, 
-									"xpos": t.X_POS, 
-									"ypos": t.Y_POS, 
-									"width": t.WIDTH, 
-									"fontsize": t.FONT_SIZE
-								});
-							}
-
-							currentRow = t.Y_POS;
-							t.ROW_INDEX = currentRowIndex;
-							t.COL_INDEX = currentColIndex;
-							currentColIndex++;
-						});
-						
-						if (row.column.length > 0) {
-							page.row.push(row);
-							pages.push(page);
-						}
-						
-						that.Document.PagesText = pages;
-											
-						resolve();
-					});
-				});
-			},
-		
-			getPageText: function (pageNum) {
-				that = this;
-				// Return a Promise that is solved once the text of the page is retrieven
-				return new Promise(function (resolve, reject) {
-					that.Document.pdfDocument.getPage(pageNum).then(function (pdfPage) {
-						// The main trick to obtain the text of the PDF page, use the getTextContent method
-						pdfPage.getTextContent().then(function (textContent) {
-							
-							var textItems = textContent.items;
-							var pageHeight = pdfPage._pageInfo.view[3];
-
-							for (var i = 0; i < textItems.length; i++) {
-								var item = textItems[i];
-								var ypos = (pageHeight - +item.transform[5]);
-								
-								var textItem = {};
-								
-								textItem.PAGE_NO = pageNum;
-								textItem.X_POS = item.transform[4];
-								textItem.X_POS_END = item.transform[4] + item.width;
-								textItem.TEXT = item.str;
-								textItem.Y_POS = ypos;
-								textItem.PAGE_HEIGHT = pageHeight;
-								textItem.FONT_SIZE = item.transform[0];
-								textItem.WIDTH = item.width;
-														
-								that._ALL_TEXT.push(textItem);
-							}
-
-							// Resolve promise
-							resolve(true);
-						});
-					});
-				});
-			}
-		};
-		
-		window["PdfText"] = pdfText;
-	})();
+const PdfText = createPdfText();
+export default PdfText;

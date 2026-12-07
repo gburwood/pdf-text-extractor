@@ -1,67 +1,31 @@
 # PDF Text Extractor
 
-A browser-side JavaScript PDF text extractor based on [PDF.js](https://mozilla.github.io/pdf.js/), originally built to turn fixed-layout statements into structured page, row and column data.
+A browser-side ES module for extracting PDF text into coordinate-based pages, rows and columns. It uses PDF.js and does not perform OCR. `GetGenericCSV` returns objects, not serialized CSV.
 
-> **Status: v0.1.0 baseline (unverified).** This repository preserves the original supplied implementation for review. It has known defects, has not been tested here, and is **not production-ready**.
+This remains an early, unverified project: synthetic tests cannot establish accuracy on real statements. See [known issues](docs/KNOWN-ISSUES.md) before use.
 
-## What it does
+## Build and use
 
-- Loads PDFs with a global `pdfjsLib`.
-- Extracts text items with page numbers and x/y coordinates.
-- Sorts text items and assembles both flat and nested page/row/column representations.
-- Exposes convenience accessors for extracted text and JSON-like objects.
-- Supports an application-supplied callback to tag text with users.
-- Attempts to parse coordinate-bounded rows into configurable CSV-shaped objects.
-
-It does **not** perform OCR, and `GetGenericCSV` returns an **array of objects**, not a serialized CSV file.
-
-## Files
-
-- `src/pdf-text.js`: the original JavaScript, preserved without intentional fixes.
-- `docs/API.md`: entry points, data shapes, configuration and constraints.
-- `docs/KNOWN-ISSUES.md`: identified defects and limitations.
-- `CHANGELOG.md`: version history.
-- `ROADMAP.md`: proposed development plan.
-
-## Requirements
-
-The baseline expects browser globals:
-
-- `pdfjsLib` (PDF.js, with a compatible worker configured for the installed version)
-- `moment` (Moment.js), for statement dates
-- `window` (it exposes `window.PdfText`)
-
-These libraries are **not bundled**. PDF.js API compatibility varies across versions; the original code uses an older invocation pattern and a private page property. A compatible dependency set has not been validated.
-
-## Intended usage
-
-After loading compatible PDF.js, its worker, Moment.js and `src/pdf-text.js`:
+Requires Node.js 20.11 or later and npm. Install dependencies with `npm install`, then run `npm run build`. Deploy both `dist/pdf-text.mjs` and `dist/pdf.worker.min.mjs` together on the same HTTP(S) origin. The module bundles PDF.js and Moment.js; the adjacent worker comes from the same pinned PDF.js package. No PDF.js or Moment globals are needed. Serve the assets with JavaScript MIME types and permit module workers in your CSP.
 
 ```js
-const extractor = window.PdfText;
-await extractor.Init("/documents/statement.pdf");
+import PdfText from './dist/pdf-text.mjs';
 
-// Required application-specific configuration, e.g.:
-// extractor.Document.options.statementDate = [xStart, xEnd, (item, text) => text];
-// extractor.Document.options.assignPersonalStatement = function () { ... };
-// extractor.Document.options.CSVColumns = [...];
-// extractor.Document.options.csvOptions.PK = "TransactionId";
-// extractor.Document.options.tableRowStart = 0;
-// extractor.Document.options.tableRowEnd = 800;
-// extractor.Document.options.tableRowStartRegex = "^\\d";
-
-await extractor.ExtractText();
-
-console.log(extractor.Document.GetDocumentFlat());
-console.log(extractor.Document.GetDocumentJSON());
+await PdfText.Init('/documents/statement.pdf');
+PdfText.Document.options.rowTolerance = 0; // exact Y matching (default)
+// Optional: PdfText.Document.options.statementDate = [0, 100, (item, text) => text];
+// Optional: PdfText.Document.options.assignPersonalStatement = function () { ... };
+await PdfText.ExtractText();
+console.log(PdfText.Document.GetDocumentFlat());
+console.log(PdfText.Document.GetDocumentJSON());
 ```
 
-The configuration shown above is **illustrative only**; real PDFs need a tailored schema and layout mapping. The baseline is a mutable singleton and is not safe for simultaneous document processing.
+The default export is a mutable singleton and does not support concurrent operations. For independent documents, import `createPdfText` and call it once per document. The former `window.PdfText` global is no longer installed; existing method names remain. See [API documentation](docs/API.md) for index conventions, callbacks and CSV configuration.
 
-## Security and privacy
+## Validation
 
-Statements can contain personal and financial data. Avoid committing actual statements or extracted personal information. Process only files you are authorized to access. Because this version uses a global browser object, isolate sensitive use cases and review the implementation before deployment.
+Run `npm test`, `npm run build`, `npx playwright install chromium`, and `npm run test:browser`. The browser smoke test generates a non-sensitive PDF and checks extraction and worker delivery. No representative real-document fixture is available.
 
-## Development
+## Privacy
 
-See [known issues](docs/KNOWN-ISSUES.md) before using it. A future release should add deterministic fixtures, tests and proper error propagation before changing parsing behaviour. No licence has been granted in this repository.
+Statements can contain personal and financial information. Process only authorized files and do not commit real statements or extracted personal data. Personal-statement views contain whole matching pages, including potentially unrelated users' data. No licence has been granted in this repository.

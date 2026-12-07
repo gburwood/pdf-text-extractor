@@ -1,38 +1,16 @@
-# Roadmap (proposed)
+# Roadmap
 
-This is a planning document, not evidence of completed work.
+## Stabilization proposal
 
-## v0.1.0: baseline
+- Provide an ES module while retaining the existing method names.
+- Scope state, repair flat accessors, propagate errors and validate configuration.
+- Assemble page-local rows including blank pages, with exact matching by default and configurable tolerance.
+- Bundle PDF.js, its matching worker and Moment.js; add synthetic unit and browser smoke tests.
 
-- [x] Preserve the source as supplied in conversation
-- [x] Add initial documentation and known-issues register
-- [ ] Validate against a real, sanitized PDF fixture
-- [ ] Confirm dependency versions and extraction contract
+## Future work
 
-## v0.2.0: stabilization
-
-- [ ] Eliminate implicit global `that` and fix flat accessors
-- [ ] Propagate async errors and validate options
-- [ ] Correct page boundaries and row grouping with configurable tolerance
-- [ ] Handle blank pages and common text transform variations
-- [ ] Add unit tests, fixtures and smoke checks
-
-## v0.3.0: reusable configuration
-
-- [ ] Define documented schemas for statement/user mapping and columns
-- [ ] Add sample fixtures and browser demonstration
-- [ ] Export properly escaped CSV text
-- [ ] Add safeguards for mixed-user pages and sensitive data
-
-## v0.4.0: modern architecture
-
-- [ ] Replace singleton with independent extractor instances
-- [ ] Pin supported PDF.js versions and document worker configuration
-- [ ] Replace unnecessary Moment.js dependency
-- [ ] Introduce consistent indices and typed results (with migration path)
-
-## v1.0.0: release candidate
-
-- [ ] Full regression suite and browser compatibility checks
-- [ ] Document limitations and security/privacy considerations
-- [ ] Choose licence and distribution strategy
+- Validate against sanitized, representative PDFs and a wider browser matrix.
+- Define stronger statement/user mapping and table schemas; avoid exposing mixed-user pages.
+- Improve geometry for rotated and offset pages and transformed fonts.
+- Export properly escaped CSV text and review legacy record-boundary behavior.
+- Add a dependency lockfile and choose a licence and distribution strategy.
