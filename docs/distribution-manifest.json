@@ -1,0 +1,40 @@
+{
+  "name": "pdf-text-extractor",
+  "version": "0.3.0-alpha.1",
+  "format": "browser-esm",
+  "entry": "pdf-text.mjs",
+  "dependencies": {
+    "moment": "2.30.1",
+    "pdfjs-dist": "4.10.38"
+  },
+  "files": {
+    "pdf-text.mjs": {
+      "bytes": 10869,
+      "sha256": "90952e36da1d0aaad58fc18cbb5529f5a73966807e50e9471e4afa6c58665482"
+    },
+    "geometry.mjs": {
+      "bytes": 4560,
+      "sha256": "074496a2c72f13814bb4e1c7589647b267ebf1e2a65016e4bca61d3a1fc8d1aa"
+    },
+    "pdf.min.mjs": {
+      "bytes": 352645,
+      "sha256": "27fc2a057a00f92a4334ad06e17dbd7259912954e9fb7f76400bcca5fd190a9c"
+    },
+    "pdf.worker.min.mjs": {
+      "bytes": 1375838,
+      "sha256": "1baa1844c89c80a5b2797c916e75ab29254be46d8e9cb53cb6364d7aad84be36"
+    },
+    "moment.mjs": {
+      "bytes": 156326,
+      "sha256": "1e949937d4266c65affeb189ff0f4c0dafed235d8d314e32d6746f0334c95852"
+    },
+    "LICENSE-pdfjs.txt": {
+      "bytes": 10174,
+      "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+    },
+    "LICENSE-moment.txt": {
+      "bytes": 1075,
+      "sha256": "8f38f320bbf5eb84c08e08676f7ee1d2204ebe5797f6a090d077329cf212fca3"
+    }
+  }
+}

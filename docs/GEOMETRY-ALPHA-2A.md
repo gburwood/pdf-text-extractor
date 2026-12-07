@@ -26,4 +26,4 @@ Run `node --test tests/geometry.test.mjs` (Node 22 tested). The development envi
 
 ## Baseline and next steps
 
-GitHub main contains the original browser IIFE. The previously tested v0.2.0 ES-module distribution is not yet reconciled with that public source tree. This module deliberately works alongside either API using its loaded PDF.js document. Establish the modern source/build baseline before bundling this module into the Template Builder. Keep existing extraction defaults untouched until compatibility and browser acceptance tests pass.
+GitHub main retains the original browser IIFE. The geometry-alpha-2a branch now reconciles the archived v0.2.0 source and exposes this unchanged geometry module via the v0.3.0-alpha.1 distribution. Existing extraction defaults remain untouched. See [release notes](RELEASE-0.3.0-alpha.1.md) for deployment and validation; Template Builder dependency integration and browser acceptance remain outstanding.

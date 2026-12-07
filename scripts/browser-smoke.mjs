@@ -29,23 +29,26 @@ const server = createServer(async (req, res) => {
   try {
     if (req.url === '/') { res.setHeader('Content-Type', 'text/html'); res.end('<!doctype html><title>PDF smoke</title>'); }
     else if (req.url === '/fixture.pdf') { res.setHeader('Content-Type', 'application/pdf'); res.end(fixture()); }
-    else if (req.url === '/pdf-text.mjs' || req.url === '/pdf.worker.min.mjs') { res.setHeader('Content-Type', 'text/javascript'); res.end(await readFile('dist' + req.url)); }
+    else if (['/pdf-text.mjs', '/pdf.worker.min.mjs', '/pdf.min.mjs', '/moment.mjs', '/geometry.mjs'].includes(req.url)) { res.setHeader('Content-Type', 'text/javascript'); res.end(await readFile('dist' + req.url)); }
     else { res.statusCode = 404; res.end(); }
   } catch { res.statusCode = 500; res.end(); }
 });
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 let browser;
 try {
-  browser = await chromium.launch({ headless: true });
+  browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_EXECUTABLE_PATH || undefined });
   const page = await browser.newPage();
   await page.goto(`http://127.0.0.1:${server.address().port}/`);
   const result = await page.evaluate(async () => {
-    const { default: pdf } = await import('/pdf-text.mjs');
+    const { default: pdf, logicalPage, VERSION } = await import('/pdf-text.mjs');
     await pdf.Init('/fixture.pdf');
     await pdf.ExtractText();
-    return { text: pdf.Document.GetDocumentText(), pages: pdf.Document.PagesText.length, blank: pdf.Document.PagesText[1].row.length };
+    const geometry = await pdf.ExtractGeometry();
+    return { version: VERSION, text: pdf.Document.GetDocumentText(), pages: pdf.Document.PagesText.length, blank: pdf.Document.PagesText[1].row.length, logical: logicalPage(geometry[0]).row.flatMap(r => r.column.map(c => c.text)).join(' ') };
   });
+  assert.equal(result.version, '0.3.0-alpha.1');
   assert.match(result.text, /Hello PDF/);
+  assert.match(result.logical, /Hello PDF/);
   assert.equal(result.pages, 2);
   assert.equal(result.blank, 0);
   assert.ok(requests.includes('/pdf.worker.min.mjs'), 'matching worker should be requested');

@@ -1,5 +1,8 @@
 import * as pdfjsLib from 'pdfjs-dist';
 import moment from 'moment';
+import { readDocumentGeometry } from './geometry.mjs';
+export { readPageGeometry, readDocumentGeometry, logicalPage } from './geometry.mjs';
+export const VERSION = '0.3.0-alpha.1';
 
 // The build copies this worker next to the bundled module.
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('./pdf.worker.min.mjs', import.meta.url).href;
@@ -122,6 +125,12 @@ export function createPdfText(loader = pdfjsLib) {
       doc.StatementDate = null;
       doc.pdfDocument = null;
       doc.pdfDocument = await loader.getDocument({ url, fontExtraProperties: true }).promise;
+    },
+    // Opt-in geometry: leave the legacy rows, options and callbacks untouched.
+    async ExtractGeometry() {
+      const document = this.Document.pdfDocument;
+      if (!document) throw new Error('Call Init before extracting geometry');
+      return readDocumentGeometry(document);
     },
     async getPageText(pageNum) {
       if (!this.Document.pdfDocument) throw new Error('Call Init before extracting text');

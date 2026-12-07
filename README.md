@@ -2,11 +2,11 @@
 
 A browser-side ES module for extracting PDF text into coordinate-based pages, rows and columns. It uses PDF.js and does not perform OCR. `GetGenericCSV` returns objects, not serialized CSV.
 
-This remains an early, unverified project: synthetic tests cannot establish accuracy on real statements. See [known issues](docs/KNOWN-ISSUES.md) before use.
+This is a pre-release project. The orientation regression covers selected synthetic and external PDFs, not general document accuracy. See [known issues](docs/KNOWN-ISSUES.md) before use.
 
 ## Build and use
 
-Requires Node.js 20.11 or later and npm. Install dependencies with `npm install`, then run `npm run build`. Deploy both `dist/pdf-text.mjs` and `dist/pdf.worker.min.mjs` together on the same HTTP(S) origin. The module bundles PDF.js and Moment.js; the adjacent worker comes from the same pinned PDF.js package. No PDF.js or Moment globals are needed. Serve the assets with JavaScript MIME types and permit module workers in your CSP.
+Requires Node.js 20.11 or later and npm. Install locked dependencies with `npm ci`, then run `npm run build`. Version 0.3.0-alpha.1 produces a browser-native ES module distribution. Deploy every file listed in `dist/manifest.json` together, plus the manifest, on the same HTTP(S) origin. Do not deploy only the old two-file pair: `pdf-text.mjs` now imports sibling geometry, PDF.js and Moment modules. The worker matches the pinned PDF.js version. No globals, CDN or platform-specific bundler executable are needed. Serve modules with JavaScript MIME types and permit module workers in your CSP. See [release notes](docs/RELEASE-0.3.0-alpha.1.md).
 
 ```js
 import PdfText from './dist/pdf-text.mjs';
@@ -24,7 +24,7 @@ The default export is a mutable singleton and does not support concurrent operat
 
 ## Validation
 
-Run `npm test`, `npm run build`, `npx playwright install chromium`, and `npm run test:browser`. The browser smoke test generates a non-sensitive PDF and checks extraction and worker delivery. No representative real-document fixture is available.
+Run `npm test`, `npm run build`, `npx playwright install chromium`, and `npm run test:browser`. The browser smoke test generates a non-sensitive PDF and checks extraction and worker delivery. The orientation regression also compares 15 PDFs against previously captured legacy rows and 16 geometry datasets. Browser acceptance remains outstanding. The fixtures and extracted data are not committed.
 
 ## Privacy
 

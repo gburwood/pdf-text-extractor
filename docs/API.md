@@ -27,3 +27,7 @@ Set properties on `Document.options` before extraction:
 `GetGenericCSV(user)` requires `CSVColumns` (nonempty array of line templates whose fields map to `[xMin, xMax, optionalFormatter]`), `csvOptions.PK` (a field in the first template), `csvOptions.validRow`, finite increasing `tableRowStart`/`tableRowEnd`, and a valid `tableRowStartRegex` source string. X ranges are lower-inclusive and upper-exclusive; Y bounds are exclusive. The default `validRow(c1, c2)` returns `c1 != c2`. A custom formatter is called with `this` bound to `Document` and arguments `(row, text, accumulatedRow, fieldName)` and must return a string. The default formatter joins text with spaces. This API returns an array of objects and retains legacy record-boundary behavior; inspect results for your layout.
 
 See [known issues](KNOWN-ISSUES.md) for extraction limitations.
+
+## Opt-in geometry (0.3.0-alpha.1)
+
+After `await pdf.Init(url)`, `await pdf.ExtractGeometry()` returns fresh geometric evidence for every page. It does not replace or populate the legacy flat or nested rows and does not invoke legacy assignment or date callbacks. `ExtractText()` continues to use the original coordinates and defaults. The module exports `VERSION`, `readPageGeometry`, `readDocumentGeometry` and `logicalPage` as well as the original singleton and factory. Pass each returned page to `logicalPage(page, options)` to select a reading frame and group fragments. See [geometry documentation](GEOMETRY-ALPHA-2A.md) and [release notes](RELEASE-0.3.0-alpha.1.md).
